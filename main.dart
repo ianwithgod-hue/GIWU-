@@ -1,0 +1,196 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/material.dart';
+
+void main() => runApp(const GiwuApp());
+const aiApiKey = 'YOUR_API_KEY';
+const serverUrl = 'YOUR_SERVER';
+
+class GiwuApp extends StatelessWidget {
+  const GiwuApp({super.key});
+  @override
+  Widget build(BuildContext c) => MaterialApp(
+    debugShowCheckedModeBanner: false, title: 'GIWU AI',
+    theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0F1020),
+      colorScheme: const ColorScheme.dark(primary: Color(0xFF8B5CF6))),
+    home: const MainScreen());
+}
+
+enum Tier { free, pro, proMax }
+String tierName(Tier t) => t == Tier.free ? 'GIWU Free' : t == Tier.pro ? 'GIWU Pro' : 'GIWU Pro Max';
+
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
+  @override State<MainScreen> createState() => _MainScreenState();
+}
+class _MainScreenState extends State<MainScreen> {
+  int tab = 0; Tier tier = Tier.free;
+  @override Widget build(BuildContext c) {
+    final screens = [
+      HomeScreen(tier: tier, onTier: (t) => setState(() => tier = t)),
+      const DiscoverScreen(), const ChatsScreen(), ProfileScreen(tier: tier)];
+    return Scaffold(body: SafeArea(child: screens[tab]),
+      bottomNavigationBar: NavigationBar(selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.explore), label: 'Discover'),
+          NavigationDestination(icon: Icon(Icons.chat), label: 'Chats'),
+          NavigationDestination(icon: Icon(Icons.person), label: 'Profile')]));
+  }
+}
+
+class Feature { final String name, desc; final IconData icon; final bool pro;
+  const Feature(this.name, this.icon, this.desc, [this.pro = false]); }
+
+const features = [
+  Feature('Games', Icons.sports_esports, 'Offline and online games. Online rewards only for Pro and Pro Max.'),
+  Feature('Image Edit', Icons.image, 'Create and edit images, remove background, enhance. Advanced edit is Pro, unlimited best quality is Pro Max.'),
+  Feature('Music', Icons.music_note, 'Create songs, lyrics, beats and edit music. Long studio songs are Pro and Pro Max.'),
+  Feature('Movie VJ', Icons.movie, 'GIWU narrates a movie like a real VJ: intonation, funny moments, turns, fighting sounds and effects, in your language.', true),
+  Feature('Drawing Search', Icons.draw, 'Draw something, GIWU searches what it is and explains it.'),
+  Feature('Camera', Icons.camera_alt, 'Identify things, scan text, translate signs, solve homework from a photo.'),
+  Feature('Translate', Icons.translate, 'Translate any language. GIWU replies in the language you use. Voice to voice.'),
+  Feature('Voice Assistant', Icons.mic, 'Talk naturally like a human, full of emotion, following your flow and feelings. Some commands are Pro only, all are Pro Max.'),
+  Feature('Research', Icons.search, 'Short, detailed, simple, well explained answers. Worldwide examples for everyone, plus reference photos and videos if possible.'),
+  Feature('Security', Icons.shield, 'Phone, personal and online security. 15 tools below. Advanced tools are Pro and Pro Max.', true),
+  Feature('Coding', Icons.code, 'Describe what you want to make. Clean code, no problems, dynamic code every time, every step to make an app, and fix errors easily.'),
+  Feature('I am Bored', Icons.emoji_emotions, 'Chat naturally, jokes, stories, movie narration. Like normal humans talking.'),
+  Feature('Teach Me', Icons.school, 'GIWU teaches anything: clear, simple, easily understood, natural jokes, not old fashioned. Short answers if you want.'),
+  Feature('Discover Facts', Icons.public, 'Scary facts, impossible things, aliens, anything. Info, photos and videos from websites.'),
+];
+
+class HomeScreen extends StatefulWidget {
+  final Tier tier; final ValueChanged<Tier> onTier;
+  const HomeScreen({super.key, required this.tier, required this.onTier});
+  @override State<HomeScreen> createState() => _HomeScreenState();
+}
+class _HomeScreenState extends State<HomeScreen> {
+  final input = TextEditingController();
+  final msgs = <(String, bool)>[('Hi! I am GIWU. Ask me, say I am bored, tell me a movie, or teach me something.', false)];
+  int ad = 0; Timer? timer;
+  final ads = ['Your Business Here\nPay to advertise on GIWU\nSee More / Contact',
+    'GIWU Pro Max\nEverything unlocked\nSee More', 'Shop Example\nTap to contact us\nContact'];
+  @override void initState() { super.initState();
+    timer = Timer.periodic(const Duration(seconds: 5), (_) { if (mounted) setState(() => ad = (ad + 1) % ads.length); }); }
+  @override void dispose() { timer?.cancel(); super.dispose(); }
+
+  String get inspiration {
+    final week = DateTime.now().difference(DateTime(2026)).inDays ~/ 7;
+    final list = [
+      'Inspiration\n\nVerse of the day:\nI can do all things through Christ.\nPhilippians 4:13\n\nWise quote:\nKnowledge is power.\nFrancis Bacon',
+      'Inspiration\n\nVerse of the day:\nBe strong and courageous.\nJoshua 1:9\n\nWise quote:\nTime waits for no one.\nProverb'];
+    return list[week % list.length];
+  }
+
+  void send() {
+    final t = input.text.trim(); if (t.isEmpty) return; input.clear();
+    setState(() => msgs.add((t, true)));
+    final l = t.toLowerCase(); String r;
+    if (l == 'hi' || l == 'hello' || l == 'hey') { r = 'Hi hi, how are you today?'; }
+    else if (l.contains('bored')) { r = 'Ah, boredom has caught you. Let us chat. Want a joke, a story, or I narrate a movie like a VJ?'; }
+    else if (l.contains('movie')) { r = 'PEOPLE... the hero enters slowly, music rising... BOOM! They are fighting, chairs flying, the crowd screaming...'; }
+    else if (l.contains('joke')) { r = 'Why did the phone go to school? To improve its contacts.'; }
+    else if (l.contains('advice')) { r = 'Tell me the full situation, I will follow your feelings and advise you step by step.'; }
+    else { r = 'Short and clear: here is the explanation of "$t", with a worldwide example anyone can understand. Connect YOUR_API_KEY in code for full AI research, teaching, photos and videos.'; }
+    Future.delayed(const Duration(milliseconds: 500), () { if (mounted) setState(() => msgs.add((r, false))); });
+  }
+
+  @override Widget build(BuildContext c) => ListView(padding: const EdgeInsets.all(12), children: [
+    Row(children: [const Expanded(child: Text('GIWU AI', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900))),
+      DropdownButton<Tier>(value: widget.tier, onChanged: (t) => widget.onTier(t!),
+        items: Tier.values.map((t) => DropdownMenuItem(value: t, child: Text(tierName(t)))).toList())]),
+    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: Card(color: const Color(0xFF5B21B6), child: Padding(padding: const EdgeInsets.all(14), child: Text(inspiration)))),
+      const SizedBox(width: 10),
+      Expanded(child: GestureDetector(onTap: () => ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Opening advertiser: See More / Contact'))),
+        child: Card(color: Colors.white, child: Padding(padding: const EdgeInsets.all(14),
+          child: Text('ADVERTISEMENT\n\n${ads[ad]}', style: const TextStyle(color: Colors.black))))))]),
+    const SizedBox(height: 12),
+    GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+      itemCount: features.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8),
+      itemBuilder: (_, i) { final f = features[i]; final locked = f.pro && widget.tier == Tier.free;
+        return InkWell(onTap: () { if (locked) { ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Pro / Pro Max only'))); }
+          else { Navigator.push(c, MaterialPageRoute(builder: (_) => FeatureScreen(f: f, tier: widget.tier))); } },
+          child: Card(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(f.icon, size: 30), const SizedBox(height: 6),
+            Text(locked ? '${f.name}\nPro' : f.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))]))); }),
+    const SizedBox(height: 12),
+    ...msgs.map((m) => Align(alignment: m.$2 ? Alignment.centerRight : Alignment.centerLeft,
+      child: Card(color: m.$2 ? const Color(0xFF8B5CF6) : const Color(0xFF26264A),
+        child: Padding(padding: const EdgeInsets.all(12), child: Text(m.$1))))),
+    Row(children: [IconButton(onPressed: () {}, icon: const Icon(Icons.mic)),
+      Expanded(child: TextField(controller: input, decoration: const InputDecoration(hintText: 'Message GIWU...'), onSubmitted: (_) => send())),
+      IconButton(onPressed: () {}, icon: const Icon(Icons.attach_file)),
+      IconButton(onPressed: send, icon: const Icon(Icons.send))])]);
+}
+
+class FeatureScreen extends StatefulWidget {
+  final Feature f; final Tier tier;
+  const FeatureScreen({super.key, required this.f, required this.tier});
+  @override State<FeatureScreen> createState() => _FeatureScreenState();
+}
+class _FeatureScreenState extends State<FeatureScreen> {
+  final text = TextEditingController(); String out = ''; int score = 0; final pts = <Offset>[];
+  void run() { final t = text.text.trim(); setState(() {
+    if (widget.f.name == 'Coding') { final id = Random().nextInt(999999);
+      out = 'Clean dynamic code, version $id, for: $t\n\nvoid main() {\n  print("Your app starts here");\n}\n\nEvery step:\n1. Create the project\n2. Paste this code\n3. Run it\n4. If error, paste error here and GIWU fixes it\n5. Build and publish\n\nNote: 100 people asking the same thing get different code. Connect YOUR_API_KEY for full code generation.'; }
+    else if (widget.f.name == 'Security') {
+      out = '15 security tools:\n1 Fake call in danger\n2 Live location to trusted people when travelling\n3 Scam alerts\n4 App scan\n5 Virus scan\n6 Intruder photo after failing password more than twice\n7 Account protection\n8 Password checker\n9 Suspicious link checker\n10 Permission checker\n11 Safe browsing alerts\n12 Emergency SOS\n13 Trusted contacts\n14 Login alerts\n15 Privacy check\n\nAdvanced ones: Pro and Pro Max.'; }
+    else if (widget.f.name == 'Movie VJ') { out = 'VJ MODE: PEOPLE... $t begins... the hero is running, music is fast, BOOM, a turn nobody expected...'; }
+    else { out = 'GIWU (${tierName(widget.tier)}) is working on: $t\n\n${widget.f.desc}\n\nConnect YOUR_API_KEY / YOUR_SERVER for the real online result.'; } }); }
+  @override Widget build(BuildContext c) => Scaffold(appBar: AppBar(title: Text(widget.f.name)),
+    body: ListView(padding: const EdgeInsets.all(16), children: [Text(widget.f.desc), const SizedBox(height: 16),
+      if (widget.f.name == 'Games') ...[Text('Tap game score: $score', style: const TextStyle(fontSize: 22)),
+        ElevatedButton(onPressed: () => setState(() => score++), child: const Text('PLAY')),
+        Text(widget.tier == Tier.free ? 'Online rewards: Pro and Pro Max only' : 'Online rewards unlocked')],
+      if (widget.f.name == 'Drawing Search') GestureDetector(
+        onPanUpdate: (d) => setState(() => pts.add(d.localPosition)),
+        child: Container(height: 260, color: Colors.white, child: CustomPaint(painter: Painter(pts)))),
+      TextField(controller: text, maxLines: 5, decoration: const InputDecoration(
+        hintText: 'Describe what you want to make...', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      Row(children: [IconButton(onPressed: () {}, icon: const Icon(Icons.mic)),
+        IconButton(onPressed: () {}, icon: const Icon(Icons.attach_file)),
+        Expanded(child: ElevatedButton(onPressed: run, child: const Text('Start with GIWU')))]),
+      const SizedBox(height: 16), SelectableText(out)]));
+}
+class Painter extends CustomPainter { final List<Offset> pts; Painter(this.pts);
+  @override void paint(Canvas cv, Size s) { final p = Paint()..color = Colors.black..strokeWidth = 4;
+    for (final x in pts) cv.drawCircle(x, 3, p); }
+  @override bool shouldRepaint(covariant CustomPainter o) => true; }
+
+class DiscoverScreen extends StatelessWidget {
+  const DiscoverScreen({super.key});
+  @override Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: const Text('Discover'), actions: [PopupMenuButton<String>(
+      onSelected: (v) => ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text('Rediscover GIWU: $v. Info, photos and videos from websites.'))),
+      itemBuilder: (_) => ['Rediscover GIWU','Search discoveries','Scary facts','Impossible things','Aliens']
+        .map((e) => PopupMenuItem(value: e, child: Text(e))).toList())]),
+    body: PageView.builder(scrollDirection: Axis.vertical, itemCount: 10, itemBuilder: (_, i) => Stack(children: [
+      Container(margin: const EdgeInsets.all(12), decoration: BoxDecoration(borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(colors: [Colors.black, Color(0xFF444466)])),
+        child: Center(child: Text('Reel ${i + 1} by @creator\nConnect YOUR_SERVER for real reels', textAlign: TextAlign.center))),
+      Positioned(right: 24, bottom: 110, child: Column(children: [
+        IconButton(onPressed: () {}, icon: const Icon(Icons.favorite_border)),
+        IconButton(onPressed: () {}, icon: const Icon(Icons.comment)),
+        IconButton(onPressed: () {}, icon: const Icon(Icons.share))])),
+      Positioned(left: 24, bottom: 30, child: ElevatedButton(onPressed: () {}, child: const Text('Follow')))])));
+}
+
+class ChatsScreen extends StatelessWidget {
+  const ChatsScreen({super.key});
+  @override Widget build(BuildContext c) => ListView(children: const [
+    ListTile(leading: CircleAvatar(child: Text('G')), title: Text('GIWU AI'), subtitle: Text('Recent texts with GIWU')),
+    ListTile(leading: CircleAvatar(child: Icon(Icons.person)), title: Text('Friend'), subtitle: Text('Follow in Discover to become friends and chat'))]);
+}
+
+class ProfileScreen extends StatelessWidget {
+  final Tier tier; const ProfileScreen({super.key, required this.tier});
+  @override Widget build(BuildContext c) => Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+    const CircleAvatar(radius: 48, child: Icon(Icons.person, size: 52)), const SizedBox(height: 12),
+    const Text('@you', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+    Text(tierName(tier)), const Text('0 Following    0 Followers    0 Reels'), const SizedBox(height: 12),
+    ElevatedButton(onPressed: () {}, child: const Text('Post Reel'))]));
+}
