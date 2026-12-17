@@ -1,0 +1,20 @@
+name: Build GIWU
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter create --project-name giwu giwu_app
+      - run: cp main.dart giwu_app/lib/main.dart
+      - run: cd giwu_app && flutter build apk --release
+      - run: cd giwu_app && flutter build appbundle --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: giwu-files
+          path: |
+            giwu_app/build/app/outputs/flutter-apk/app-release.apk
+            giwu_app/build/app/outputs/bundle/release/app-release.aab
