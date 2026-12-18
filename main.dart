@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -19,7 +21,6 @@ void main() async {
   );
   runApp(const GiwuApp());
 }
-const aiApiKey = 'YOUR_API_KEY';
 const serverUrl = 'https://giwu-server.onrender.com';
 
 class GiwuApp extends StatelessWidget {
@@ -31,7 +32,6 @@ class GiwuApp extends StatelessWidget {
       colorScheme: const ColorScheme.dark(primary: Color(0xFF8B5CF6))),
     home: const AuthGate());
 }
-
 
 enum Tier { free, pro, proMax }
 String tierName(Tier t) => t == Tier.free ? 'GIWU Free' : t == Tier.pro ? 'GIWU Pro' : 'GIWU Pro Max';
@@ -85,7 +85,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final input = TextEditingController();
   final msgs = <(String, bool)>[('Hi! I am GIWU. Ask me, say I am bored, tell me a movie, or teach me something.', false)];
-  int ad = 0; Timer? timer;
+  int ad = 0; Timer? timer; bool sending = false;
   final ads = ['Your Business Here\nPay to advertise on GIWU\nSee More / Contact',
     'GIWU Pro Max\nEverything unlocked\nSee More', 'Shop Example\nTap to contact us\nContact'];
   @override void initState() { super.initState();
@@ -100,17 +100,12 @@ class _HomeScreenState extends State<HomeScreen> {
     return list[week % list.length];
   }
 
-  void send() {
-    final t = input.text.trim(); if (t.isEmpty) return; input.clear();
-    setState(() => msgs.add((t, true)));
-    final l = t.toLowerCase(); String r;
-    if (l == 'hi' || l == 'hello' || l == 'hey') { r = 'Hi hi, how are you today?'; }
-    else if (l.contains('bored')) { r = 'Ah, boredom has caught you. Let us chat. Want a joke, a story, or I narrate a movie like a VJ?'; }
-    else if (l.contains('movie')) { r = 'PEOPLE... the hero enters slowly, music rising... BOOM! They are fighting, chairs flying, the crowd screaming...'; }
-    else if (l.contains('joke')) { r = 'Why did the phone go to school? To improve its contacts.'; }
-    else if (l.contains('advice')) { r = 'Tell me the full situation, I will follow your feelings and advise you step by step.'; }
-    else { r = 'Short and clear: here is the explanation of "$t", with a worldwide example anyone can understand. Connect YOUR_API_KEY in code for full AI research, teaching, photos and videos.'; }
-    Future.delayed(const Duration(milliseconds: 500), () { if (mounted) setState(() => msgs.add((r, false))); });
+  Future<void> send() async {
+    final t = input.text.trim(); if (t.isEmpty || sending) return; input.clear();
+    setState(() { sending = true; msgs.add((t, true)); msgs.add(('GIWU is thinking...', false)); });
+    final r = await askGiwu('User tier: ${tierName(widget.tier)}. Reply in same language as user. User: $t');
+    if (!mounted) return;
+    setState(() { sending = false; msgs[msgs.length - 1] = (r, false); });
   }
 
   @override Widget build(BuildContext c) => ListView(padding: const EdgeInsets.all(12), children: [
@@ -136,11 +131,11 @@ class _HomeScreenState extends State<HomeScreen> {
     const SizedBox(height: 12),
     ...msgs.map((m) => Align(alignment: m.$2 ? Alignment.centerRight : Alignment.centerLeft,
       child: Card(color: m.$2 ? const Color(0xFF8B5CF6) : const Color(0xFF26264A),
-        child: Padding(padding: const EdgeInsets.all(12), child: Text(m.$1))))),
+        child: Padding(padding: const EdgeInsets.all(12), child: SelectableText(m.$1))))),
     Row(children: [IconButton(onPressed: () {}, icon: const Icon(Icons.mic)),
       Expanded(child: TextField(controller: input, decoration: const InputDecoration(hintText: 'Message GIWU...'), onSubmitted: (_) => send())),
       IconButton(onPressed: () {}, icon: const Icon(Icons.attach_file)),
-      IconButton(onPressed: send, icon: const Icon(Icons.send))])]);
+      IconButton(onPressed: sending ? null : send, icon: const Icon(Icons.send))])]);
 }
 
 class FeatureScreen extends StatefulWidget {
@@ -149,14 +144,19 @@ class FeatureScreen extends StatefulWidget {
   @override State<FeatureScreen> createState() => _FeatureScreenState();
 }
 class _FeatureScreenState extends State<FeatureScreen> {
-  final text = TextEditingController(); String out = ''; int score = 0; final pts = <Offset>[];
-  void run() { final t = text.text.trim(); setState(() {
-    if (widget.f.name == 'Coding') { final id = Random().nextInt(999999);
-      out = 'Clean dynamic code, version $id, for: $t\n\nvoid main() {\n  print("Your app starts here");\n}\n\nEvery step:\n1. Create the project\n2. Paste this code\n3. Run it\n4. If error, paste error here and GIWU fixes it\n5. Build and publish\n\nNote: 100 people asking the same thing get different code. Connect YOUR_API_KEY for full code generation.'; }
-    else if (widget.f.name == 'Security') {
-      out = '15 security tools:\n1 Fake call in danger\n2 Live location to trusted people when travelling\n3 Scam alerts\n4 App scan\n5 Virus scan\n6 Intruder photo after failing password more than twice\n7 Account protection\n8 Password checker\n9 Suspicious link checker\n10 Permission checker\n11 Safe browsing alerts\n12 Emergency SOS\n13 Trusted contacts\n14 Login alerts\n15 Privacy check\n\nAdvanced ones: Pro and Pro Max.'; }
-    else if (widget.f.name == 'Movie VJ') { out = 'VJ MODE: PEOPLE... $t begins... the hero is running, music is fast, BOOM, a turn nobody expected...'; }
-    else { out = 'GIWU (${tierName(widget.tier)}) is working on: $t\n\n${widget.f.desc}\n\nConnect YOUR_API_KEY / YOUR_SERVER for the real online result.'; } }); }
+  final text = TextEditingController(); String out = ''; int score = 0; final pts = <Offset>[]; bool loading = false;
+  Future<void> run() async {
+    final t = text.text.trim(); if (loading) return;
+    if (widget.f.name == 'Security' && t.isEmpty) {
+      setState(() => out = '15 security tools:\n1 Fake call in danger\n2 Live location to trusted people when travelling\n3 Scam alerts\n4 App scan\n5 Virus scan\n6 Intruder photo after failing password more than twice\n7 Account protection\n8 Password checker\n9 Suspicious link checker\n10 Permission checker\n11 Safe browsing alerts\n12 Emergency SOS\n13 Trusted contacts\n14 Login alerts\n15 Privacy check\n\nAdvanced ones: Pro and Pro Max.');
+      return;
+    }
+    setState(() { loading = true; out = 'GIWU is working...'; });
+    final prompt = 'You are GIWU AI feature: ${widget.f.name}. Feature description: ${widget.f.desc} User tier: ${tierName(widget.tier)}. Reply in same language as user. Be clear, simple, step by step. If Coding, give clean complete code and every step to run/build it, unique version ${Random().nextInt(999999)}. If Movie VJ, narrate like an exciting VJ with sounds in words. User request: $t';
+    final r = await askGiwu(prompt);
+    if (!mounted) return;
+    setState(() { loading = false; out = r; });
+  }
   @override Widget build(BuildContext c) => Scaffold(appBar: AppBar(title: Text(widget.f.name)),
     body: ListView(padding: const EdgeInsets.all(16), children: [Text(widget.f.desc), const SizedBox(height: 16),
       if (widget.f.name == 'Games') ...[Text('Tap game score: $score', style: const TextStyle(fontSize: 22)),
@@ -170,7 +170,7 @@ class _FeatureScreenState extends State<FeatureScreen> {
       const SizedBox(height: 10),
       Row(children: [IconButton(onPressed: () {}, icon: const Icon(Icons.mic)),
         IconButton(onPressed: () {}, icon: const Icon(Icons.attach_file)),
-        Expanded(child: ElevatedButton(onPressed: run, child: const Text('Start with GIWU')))]),
+        Expanded(child: ElevatedButton(onPressed: loading ? null : run, child: Text(loading ? 'Working...' : 'Start with GIWU')))]),
       const SizedBox(height: 16), SelectableText(out)]));
 }
 class Painter extends CustomPainter { final List<Offset> pts; Painter(this.pts);
@@ -188,7 +188,7 @@ class DiscoverScreen extends StatelessWidget {
     body: PageView.builder(scrollDirection: Axis.vertical, itemCount: 10, itemBuilder: (_, i) => Stack(children: [
       Container(margin: const EdgeInsets.all(12), decoration: BoxDecoration(borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(colors: [Colors.black, Color(0xFF444466)])),
-        child: Center(child: Text('Reel ${i + 1} by @creator\nConnect YOUR_SERVER for real reels', textAlign: TextAlign.center))),
+        child: Center(child: Text('Reel ${i + 1} by @creator\nConnect server for real reels', textAlign: TextAlign.center))),
       Positioned(right: 24, bottom: 110, child: Column(children: [
         IconButton(onPressed: () {}, icon: const Icon(Icons.favorite_border)),
         IconButton(onPressed: () {}, icon: const Icon(Icons.comment)),
@@ -209,8 +209,11 @@ class ProfileScreen extends StatelessWidget {
     const CircleAvatar(radius: 48, child: Icon(Icons.person, size: 52)), const SizedBox(height: 12),
     const Text('@you', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
     Text(tierName(tier)), const Text('0 Following    0 Followers    0 Reels'), const SizedBox(height: 12),
-    ElevatedButton(onPressed: () {}, child: const Text('Post Reel'))]));
+    ElevatedButton(onPressed: () {}, child: const Text('Post Reel')),
+    const SizedBox(height: 12),
+    TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Logout'))]));
 }
+
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
   @override
@@ -301,7 +304,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 8),
             const Text('Login with your phone number', textAlign: TextAlign.center),
             const SizedBox(height: 32),
-                        Container(
+            Container(
               decoration: BoxDecoration(
                 border: Border.all(color: Colors.white38),
                 borderRadius: BorderRadius.circular(4),
@@ -356,4 +359,27 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     ),
   );
+}
+
+Future<String> askGiwu(String message) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return 'Please login first.';
+  final token = await user.getIdToken();
+  final client = HttpClient();
+  client.connectionTimeout = const Duration(seconds: 60);
+  try {
+    final req = await client.postUrl(Uri.parse('$serverUrl/chat'));
+    req.headers.contentType = ContentType.json;
+    req.headers.set('Authorization', 'Bearer $token');
+    req.write(jsonEncode({'message': message}));
+    final res = await req.close();
+    final body = await res.transform(utf8.decoder).join();
+    final data = jsonDecode(body);
+    if (res.statusCode == 200) return data['reply'] ?? 'No reply';
+    return data['error'] ?? 'Server error ${res.statusCode}';
+  } catch (e) {
+    return 'Cannot reach GIWU server. It may be waking up, wait 30 seconds and try again.';
+  } finally {
+    client.close();
+  }
 }
