@@ -211,3 +211,147 @@ class ProfileScreen extends StatelessWidget {
     Text(tierName(tier)), const Text('0 Following    0 Followers    0 Reels'), const SizedBox(height: 12),
     ElevatedButton(onPressed: () {}, child: const Text('Post Reel'))]));
 }
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext c) => StreamBuilder<User?>(
+    stream: FirebaseAuth.instance.authStateChanges(),
+    builder: (c, s) {
+      if (s.connectionState == ConnectionState.waiting) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      return s.hasData ? const MainScreen() : const LoginScreen();
+    },
+  );
+}
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final phone = TextEditingController();
+  final code = TextEditingController();
+  String country = '+256';
+  String? verificationId;
+  bool loading = false;
+  String msg = '';
+
+  final countries = const {
+    '+256': '🇺🇬 Uganda +256',
+    '+254': '🇰🇪 Kenya +254',
+    '+255': '🇹🇿 Tanzania +255',
+    '+250': '🇷🇼 Rwanda +250',
+    '+234': '🇳🇬 Nigeria +234',
+    '+233': '🇬🇭 Ghana +233',
+    '+27': '🇿🇦 South Africa +27',
+    '+44': '🇬🇧 UK +44',
+    '+1': '🇺🇸 USA +1',
+  };
+
+  String fullPhone() {
+    var n = phone.text.trim().replaceAll(' ', '');
+    if (n.startsWith('0')) n = n.substring(1);
+    return '$country$n';
+  }
+
+  Future<void> saveUser(User u) async {
+    await FirebaseFirestore.instance.collection('users').doc(u.uid).set({
+      'phone': u.phoneNumber,
+      'countryCode': country,
+      'tier': 'free',
+      'createdAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> sendCode() async {
+    setState(() { loading = true; msg = 'Sending code...'; });
+    await FirebaseAuth.instance.verifyPhoneNumber(
+      phoneNumber: fullPhone(),
+      verificationCompleted: (cred) async {
+        final r = await FirebaseAuth.instance.signInWithCredential(cred);
+        if (r.user != null) await saveUser(r.user!);
+      },
+      verificationFailed: (e) {
+        setState(() { loading = false; msg = e.message ?? 'Failed. Check number.'; });
+      },
+      codeSent: (id, token) {
+        setState(() { loading = false; verificationId = id; msg = 'Code sent by SMS'; });
+      },
+      codeAutoRetrievalTimeout: (id) => verificationId = id,
+    );
+  }
+
+  Future<void> verifyCode() async {
+    if (verificationId == null) return;
+    setState(() { loading = true; msg = 'Checking code...'; });
+    try {
+      final cred = PhoneAuthProvider.credential(
+        verificationId: verificationId!,
+        smsCode: code.text.trim(),
+      );
+      final r = await FirebaseAuth.instance.signInWithCredential(cred);
+      if (r.user != null) await saveUser(r.user!);
+    } catch (e) {
+      setState(() { loading = false; msg = 'Wrong code. Try again.'; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('GIWU AI', textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('Login with your phone number', textAlign: TextAlign.center),
+            const SizedBox(height: 32),
+            DropdownButtonFormField<String>(
+              value: country,
+              items: countries.entries.map((e) =>
+                DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+              onChanged: (v) => setState(() => country = v!),
+              decoration: const InputDecoration(labelText: 'Country', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Phone number', hintText: '700123456',
+                border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: loading ? null : sendCode,
+              child: Text(loading ? 'Please wait...' : 'Send SMS code'),
+            ),
+            if (verificationId != null) ...[
+              const SizedBox(height: 24),
+              TextField(
+                controller: code,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'SMS code', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: loading ? null : verifyCode,
+                child: const Text('Verify and enter GIWU'),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Text(msg, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    ),
+  );
+}
