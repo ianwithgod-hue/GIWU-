@@ -8,12 +8,18 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter create --project-name giwu giwu_app
+      - run: flutter create --org com.example --project-name giwu giwu_app
       - run: cp main.dart giwu_app/lib/main.dart
-            - run: cp icon.png giwu_app/icon.png
+      - run: cp icon.png giwu_app/icon.png
+      - run: cd giwu_app && flutter pub add firebase_core firebase_auth cloud_firestore country_code_picker
       - run: cd giwu_app && flutter pub add --dev flutter_launcher_icons
-      - run: |
-          cat > giwu_app/flutter_launcher_icons.yaml <<'EOF'
+      - name: Set app name, icon and minSdk
+        run: |
+          cd giwu_app
+          sed -i 's/android:label="giwu"/android:label="GIWU AI"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts || true
+          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle || true
+          cat > flutter_launcher_icons.yaml <<'EOF'
           flutter_launcher_icons:
             android: true
             ios: false
@@ -21,13 +27,9 @@ jobs:
             adaptive_icon_background: "#160B33"
             adaptive_icon_foreground: "icon.png"
           EOF
-      - run: cd giwu_app && dart run flutter_launcher_icons
-      -       - run: cd giwu_app && flutter pub add firebase_core firebase_auth cloud_firestore country_code_picker
+          dart run flutter_launcher_icons
       - run: cd giwu_app && flutter build apk --release
-      - run: cd giwu_app && flutter build appbundle --release
       - uses: actions/upload-artifact@v4
         with:
-          name: giwu-files
-          path: |
-            giwu_app/build/app/outputs/flutter-apk/app-release.apk
-            giwu_app/build/app/outputs/bundle/release/app-release.aab
+          name: giwu-apk
+          path: giwu_app/build/app/outputs/flutter-apk/app-release.apk
