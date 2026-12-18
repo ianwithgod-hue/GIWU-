@@ -20,7 +20,7 @@ void main() async {
   runApp(const GiwuApp());
 }
 const aiApiKey = 'YOUR_API_KEY';
-const serverUrl = 'YOUR_SERVER';
+const serverUrl = 'https://giwu-server.onrender.com';
 
 class GiwuApp extends StatelessWidget {
   const GiwuApp({super.key});
