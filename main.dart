@@ -1,8 +1,23 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-void main() => runApp(const GiwuApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+      apiKey: 'AIzaSyCOi3TwaC4tl0KCyUd9FOexOWA6toVtIn8',
+      appId: '1:343814388046:android:66a30c435d152074c8461f',
+      messagingSenderId: '343814388046',
+      projectId: 'giwu-9cb21',
+      storageBucket: 'giwu-9cb21.firebasestorage.app',
+    ),
+  );
+  runApp(const GiwuApp());
+}
 const aiApiKey = 'YOUR_API_KEY';
 const serverUrl = 'YOUR_SERVER';
 
@@ -13,8 +28,9 @@ class GiwuApp extends StatelessWidget {
     debugShowCheckedModeBanner: false, title: 'GIWU AI',
     theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0F1020),
       colorScheme: const ColorScheme.dark(primary: Color(0xFF8B5CF6))),
-    home: const MainScreen());
+    home: const AuthGate());
 }
+
 
 enum Tier { free, pro, proMax }
 String tierName(Tier t) => t == Tier.free ? 'GIWU Free' : t == Tier.pro ? 'GIWU Pro' : 'GIWU Pro Max';
