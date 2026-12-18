@@ -239,18 +239,6 @@ class _LoginScreenState extends State<LoginScreen> {
   bool loading = false;
   String msg = '';
 
-  final countries = const {
-    '+256': '🇺🇬 Uganda +256',
-    '+254': '🇰🇪 Kenya +254',
-    '+255': '🇹🇿 Tanzania +255',
-    '+250': '🇷🇼 Rwanda +250',
-    '+234': '🇳🇬 Nigeria +234',
-    '+233': '🇬🇭 Ghana +233',
-    '+27': '🇿🇦 South Africa +27',
-    '+44': '🇬🇧 UK +44',
-    '+1': '🇺🇸 USA +1',
-  };
-
   String fullPhone() {
     var n = phone.text.trim().replaceAll(' ', '');
     if (n.startsWith('0')) n = n.substring(1);
@@ -313,12 +301,26 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 8),
             const Text('Login with your phone number', textAlign: TextAlign.center),
             const SizedBox(height: 32),
-            DropdownButtonFormField<String>(
-              value: country,
-              items: countries.entries.map((e) =>
-                DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-              onChanged: (v) => setState(() => country = v!),
-              decoration: const InputDecoration(labelText: 'Country', border: OutlineInputBorder()),
+                        Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white38),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: CountryCodePicker(
+                onChanged: (c) => country = c.dialCode ?? '+256',
+                initialSelection: 'UG',
+                favorite: const ['UG', 'KE', 'TZ', 'RW', 'NG', 'GH', 'ZA', 'GB', 'US'],
+                showCountryOnly: false,
+                showOnlyCountryWhenClosed: false,
+                alignLeft: true,
+                textStyle: const TextStyle(color: Colors.white),
+                dialogBackgroundColor: const Color(0xFF1A1B33),
+                dialogTextStyle: const TextStyle(color: Colors.white),
+                searchDecoration: const InputDecoration(
+                  hintText: 'Search country',
+                  hintStyle: TextStyle(color: Colors.white54),
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
