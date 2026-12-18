@@ -10,6 +10,18 @@ jobs:
           channel: stable
       - run: flutter create --project-name giwu giwu_app
       - run: cp main.dart giwu_app/lib/main.dart
+            - run: cp icon.png giwu_app/icon.png
+      - run: cd giwu_app && flutter pub add --dev flutter_launcher_icons
+      - run: |
+          cat > giwu_app/flutter_launcher_icons.yaml <<'EOF'
+          flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: "icon.png"
+            adaptive_icon_background: "#160B33"
+            adaptive_icon_foreground: "icon.png"
+          EOF
+      - run: cd giwu_app && dart run flutter_launcher_icons
       -       - run: cd giwu_app && flutter pub add firebase_core firebase_auth cloud_firestore country_code_picker
       - run: cd giwu_app && flutter build apk --release
       - run: cd giwu_app && flutter build appbundle --release
