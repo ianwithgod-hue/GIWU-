@@ -10,6 +10,7 @@ jobs:
           channel: stable
       - run: flutter create --project-name giwu giwu_app
       - run: cp main.dart giwu_app/lib/main.dart
+      - run: cd giwu_app && flutter pub add firebase_core firebase_auth cloud_firestore
       - run: cd giwu_app && flutter build apk --release
       - run: cd giwu_app && flutter build appbundle --release
       - uses: actions/upload-artifact@v4
