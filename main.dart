@@ -1,405 +1,141 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:country_code_picker/country_code_picker.dart';
-
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: const FirebaseOptions(
-      apiKey: 'AIzaSyCOi3TwaC4tl0KCyUd9FOexOWA6toVtIn8',
-      appId: '1:343814388046:android:66a30c435d152074c8461f',
-      messagingSenderId: '343814388046',
-      projectId: 'giwu-9cb21',
-      storageBucket: 'giwu-9cb21.firebasestorage.app',
-    ),
-  );
-  runApp(const GiwuApp());
-}
-const serverUrl = 'https://giwu-server.onrender.com';
+void main() => runApp(const GiwuApp());
 
 class GiwuApp extends StatelessWidget {
   const GiwuApp({super.key});
-  @override
-  Widget build(BuildContext c) => MaterialApp(
+  @override Widget build(BuildContext c) => MaterialApp(
     debugShowCheckedModeBanner: false, title: 'GIWU AI',
-    theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0F1020),
-      colorScheme: const ColorScheme.dark(primary: Color(0xFF8B5CF6))),
-    home: const AuthGate());
+    theme: ThemeData(useMaterial3: true),
+    home: const HomeScreen());
 }
 
-enum Tier { free, pro, proMax }
-String tierName(Tier t) => t == Tier.free ? 'GIWU Free' : t == Tier.pro ? 'GIWU Pro' : 'GIWU Pro Max';
-
-class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
-  @override State<MainScreen> createState() => _MainScreenState();
-}
-class _MainScreenState extends State<MainScreen> {
-  int tab = 0; Tier tier = Tier.free;
-  @override Widget build(BuildContext c) {
-    final screens = [
-      HomeScreen(tier: tier, onTier: (t) => setState(() => tier = t)),
-      const DiscoverScreen(), const ChatsScreen(), ProfileScreen(tier: tier)];
-    return Scaffold(body: SafeArea(child: screens[tab]),
-      bottomNavigationBar: NavigationBar(selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.explore), label: 'Discover'),
-          NavigationDestination(icon: Icon(Icons.chat), label: 'Chats'),
-          NavigationDestination(icon: Icon(Icons.person), label: 'Profile')]));
-  }
-}
-
-class Feature { final String name, desc; final IconData icon; final bool pro;
-  const Feature(this.name, this.icon, this.desc, [this.pro = false]); }
-
-const features = [
-  Feature('Games', Icons.sports_esports, 'Offline and online games. Online rewards only for Pro and Pro Max.'),
-  Feature('Image Edit', Icons.image, 'Create and edit images, remove background, enhance. Advanced edit is Pro, unlimited best quality is Pro Max.'),
-  Feature('Music', Icons.music_note, 'Create songs, lyrics, beats and edit music. Long studio songs are Pro and Pro Max.'),
-  Feature('Movie VJ', Icons.movie, 'GIWU narrates a movie like a real VJ: intonation, funny moments, turns, fighting sounds and effects, in your language.', true),
-  Feature('Drawing Search', Icons.draw, 'Draw something, GIWU searches what it is and explains it.'),
-  Feature('Camera', Icons.camera_alt, 'Identify things, scan text, translate signs, solve homework from a photo.'),
-  Feature('Translate', Icons.translate, 'Translate any language. GIWU replies in the language you use. Voice to voice.'),
-  Feature('Voice Assistant', Icons.mic, 'Talk naturally like a human, full of emotion, following your flow and feelings. Some commands are Pro only, all are Pro Max.'),
-  Feature('Research', Icons.search, 'Short, detailed, simple, well explained answers. Worldwide examples for everyone, plus reference photos and videos if possible.'),
-  Feature('Security', Icons.shield, 'Phone, personal and online security. 15 tools below. Advanced tools are Pro and Pro Max.', true),
-  Feature('Coding', Icons.code, 'Describe what you want to make. Clean code, no problems, dynamic code every time, every step to make an app, and fix errors easily.'),
-  Feature('I am Bored', Icons.emoji_emotions, 'Chat naturally, jokes, stories, movie narration. Like normal humans talking.'),
-  Feature('Teach Me', Icons.school, 'GIWU teaches anything: clear, simple, easily understood, natural jokes, not old fashioned. Short answers if you want.'),
-  Feature('Discover Facts', Icons.public, 'Scary facts, impossible things, aliens, anything. Info, photos and videos from websites.'),
+// WEEKLY VERSE + QUOTE - changes every week, not every day
+final weekly = [
+  ('"For the Lord gives wisdom; from his mouth come knowledge and understanding."', 'Proverbs 2:6', '"The best way to predict the future is to create it."', 'Peter Drucker'),
+  ('"I can do all things through Christ who strengthens me."', 'Philippians 4:13', '"Knowledge is power."', 'Francis Bacon'),
+  ('"Be strong and courageous."', 'Joshua 1:9', '"Time waits for no one."', 'Proverb'),
+  ('"Commit your work to the Lord, and your plans will succeed."', 'Proverbs 16:3', '"Small steps every day beat big steps once."', 'GIWU'),
 ];
 
 class HomeScreen extends StatefulWidget {
-  final Tier tier; final ValueChanged<Tier> onTier;
-  const HomeScreen({super.key, required this.tier, required this.onTier});
+  const HomeScreen({super.key});
   @override State<HomeScreen> createState() => _HomeScreenState();
 }
 class _HomeScreenState extends State<HomeScreen> {
-  final input = TextEditingController();
-  final msgs = <(String, bool)>[('Hi! I am GIWU. Ask me, say I am bored, tell me a movie, or teach me something.', false)];
-  int ad = 0; Timer? timer; bool sending = false;
-  final ads = ['Your Business Here\nPay to advertise on GIWU\nSee More / Contact',
-    'GIWU Pro Max\nEverything unlocked\nSee More', 'Shop Example\nTap to contact us\nContact'];
-  @override void initState() { super.initState();
-    timer = Timer.periodic(const Duration(seconds: 5), (_) { if (mounted) setState(() => ad = (ad + 1) % ads.length); }); }
-  @override void dispose() { timer?.cancel(); super.dispose(); }
+  final featuresCtrl = ScrollController();
+  final chatCtrl = TextEditingController();
+  final msgs = <String>['Hi! I am GIWU. Ask me anything.'];
+  bool chatOpen = false;
+  int adIndex = 0;
+  Timer? marqueeTimer, adTimer;
 
-  String get inspiration {
-    final week = DateTime.now().difference(DateTime(2026)).inDays ~/ 7;
-    final list = [
-      'Inspiration\n\nVerse of the day:\nI can do all things through Christ.\nPhilippians 4:13\n\nWise quote:\nKnowledge is power.\nFrancis Bacon',
-      'Inspiration\n\nVerse of the day:\nBe strong and courageous.\nJoshua 1:9\n\nWise quote:\nTime waits for no one.\nProverb'];
-    return list[week % list.length];
-  }
+  final features = const [
+    ('🎵', 'Music\nProduction'), ('🎬', 'Movie\nProduction'), ('🖼️', 'Drawing\nSearches'),
+    ('📷', 'Taking\nPictures'), ('Aa', 'Translation'), ('🎙️', 'Voice\nAssistant'),
+    ('</>', 'Coding\nAssistant'), ('🎮', 'Games'), ('🛡️', 'Security'),
+    ('📚', 'Research'), ('💬', 'Chat'), ('✍️', 'Typing Help'),
+  ];
+  final ads = const ['SoundPods Pro - 50% OFF Today Only', 'Explore Greece - Flights from \$299', 'Learn AI in 30 Days - Start Free Trial'];
 
-  Future<void> send() async {
-    final t = input.text.trim(); if (t.isEmpty || sending) return; input.clear();
-    setState(() { sending = true; msgs.add((t, true)); msgs.add(('GIWU is thinking...', false)); });
-    final r = await askGiwu('User tier: ${tierName(widget.tier)}. Reply in same language as user. User: $t');
-    if (!mounted) return;
-    setState(() { sending = false; msgs[msgs.length - 1] = (r, false); });
-  }
-
-  @override Widget build(BuildContext c) => ListView(padding: const EdgeInsets.all(12), children: [
-    Row(children: [const Expanded(child: Text('GIWU AI', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900))),
-      DropdownButton<Tier>(value: widget.tier, onChanged: (t) => widget.onTier(t!),
-        items: Tier.values.map((t) => DropdownMenuItem(value: t, child: Text(tierName(t)))).toList())]),
-    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(child: Card(color: const Color(0xFF5B21B6), child: Padding(padding: const EdgeInsets.all(14), child: Text(inspiration)))),
-      const SizedBox(width: 10),
-      Expanded(child: GestureDetector(onTap: () => ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Opening advertiser: See More / Contact'))),
-        child: Card(color: Colors.white, child: Padding(padding: const EdgeInsets.all(14),
-          child: Text('ADVERTISEMENT\n\n${ads[ad]}', style: const TextStyle(color: Colors.black))))))]),
-    const SizedBox(height: 12),
-    GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-      itemCount: features.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8),
-      itemBuilder: (_, i) { final f = features[i]; final locked = f.pro && widget.tier == Tier.free;
-        return InkWell(onTap: () { if (locked) { ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Pro / Pro Max only'))); }
-          else { Navigator.push(c, MaterialPageRoute(builder: (_) => FeatureScreen(f: f, tier: widget.tier))); } },
-          child: Card(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(f.icon, size: 30), const SizedBox(height: 6),
-            Text(locked ? '${f.name}\nPro' : f.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))]))); }),
-    const SizedBox(height: 12),
-    ...msgs.map((m) => Align(alignment: m.$2 ? Alignment.centerRight : Alignment.centerLeft,
-      child: Card(color: m.$2 ? const Color(0xFF8B5CF6) : const Color(0xFF26264A),
-        child: Padding(padding: const EdgeInsets.all(12), child: SelectableText(m.$1))))),
-    Row(children: [IconButton(onPressed: () {}, icon: const Icon(Icons.mic)),
-      Expanded(child: TextField(controller: input, decoration: const InputDecoration(hintText: 'Message GIWU...'), onSubmitted: (_) => send())),
-      IconButton(onPressed: () {}, icon: const Icon(Icons.attach_file)),
-      IconButton(onPressed: sending ? null : send, icon: const Icon(Icons.send))])]);
-}
-
-class FeatureScreen extends StatefulWidget {
-  final Feature f; final Tier tier;
-  const FeatureScreen({super.key, required this.f, required this.tier});
-  @override State<FeatureScreen> createState() => _FeatureScreenState();
-}
-class _FeatureScreenState extends State<FeatureScreen> {
-  final text = TextEditingController(); String out = ''; int score = 0; final pts = <Offset>[]; bool loading = false;
-  Future<void> run() async {
-    final t = text.text.trim(); if (loading) return;
-    if (widget.f.name == 'Security' && t.isEmpty) {
-      setState(() => out = '15 security tools:\n1 Fake call in danger\n2 Live location to trusted people when travelling\n3 Scam alerts\n4 App scan\n5 Virus scan\n6 Intruder photo after failing password more than twice\n7 Account protection\n8 Password checker\n9 Suspicious link checker\n10 Permission checker\n11 Safe browsing alerts\n12 Emergency SOS\n13 Trusted contacts\n14 Login alerts\n15 Privacy check\n\nAdvanced ones: Pro and Pro Max.');
-      return;
-    }
-    setState(() { loading = true; out = 'GIWU is working...'; });
-    final prompt = 'You are GIWU AI feature: ${widget.f.name}. Feature description: ${widget.f.desc} User tier: ${tierName(widget.tier)}. Reply in same language as user. Be clear, simple, step by step. If Coding, give clean complete code and every step to run/build it, unique version ${Random().nextInt(999999)}. If Movie VJ, narrate like an exciting VJ with sounds in words. User request: $t';
-    final r = await askGiwu(prompt);
-    if (!mounted) return;
-    setState(() { loading = false; out = r; });
-  }
-  @override Widget build(BuildContext c) => Scaffold(appBar: AppBar(title: Text(widget.f.name)),
-    body: ListView(padding: const EdgeInsets.all(16), children: [Text(widget.f.desc), const SizedBox(height: 16),
-      if (widget.f.name == 'Games') ...[Text('Tap game score: $score', style: const TextStyle(fontSize: 22)),
-        ElevatedButton(onPressed: () => setState(() => score++), child: const Text('PLAY')),
-        Text(widget.tier == Tier.free ? 'Online rewards: Pro and Pro Max only' : 'Online rewards unlocked')],
-      if (widget.f.name == 'Drawing Search') GestureDetector(
-        onPanUpdate: (d) => setState(() => pts.add(d.localPosition)),
-        child: Container(height: 260, color: Colors.white, child: CustomPaint(painter: Painter(pts)))),
-      TextField(controller: text, maxLines: 5, decoration: const InputDecoration(
-        hintText: 'Describe what you want to make...', border: OutlineInputBorder())),
-      const SizedBox(height: 10),
-      Row(children: [IconButton(onPressed: () {}, icon: const Icon(Icons.mic)),
-        IconButton(onPressed: () {}, icon: const Icon(Icons.attach_file)),
-        Expanded(child: ElevatedButton(onPressed: loading ? null : run, child: Text(loading ? 'Working...' : 'Start with GIWU')))]),
-      const SizedBox(height: 16), SelectableText(out)]));
-}
-class Painter extends CustomPainter { final List<Offset> pts; Painter(this.pts);
-  @override void paint(Canvas cv, Size s) { final p = Paint()..color = Colors.black..strokeWidth = 4;
-    for (final x in pts) cv.drawCircle(x, 3, p); }
-  @override bool shouldRepaint(covariant CustomPainter o) => true; }
-
-class DiscoverScreen extends StatelessWidget {
-  const DiscoverScreen({super.key});
-  @override Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(title: const Text('Discover'), actions: [PopupMenuButton<String>(
-      onSelected: (v) => ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text('Rediscover GIWU: $v. Info, photos and videos from websites.'))),
-      itemBuilder: (_) => ['Rediscover GIWU','Search discoveries','Scary facts','Impossible things','Aliens']
-        .map((e) => PopupMenuItem(value: e, child: Text(e))).toList())]),
-    body: PageView.builder(scrollDirection: Axis.vertical, itemCount: 10, itemBuilder: (_, i) => Stack(children: [
-      Container(margin: const EdgeInsets.all(12), decoration: BoxDecoration(borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [Colors.black, Color(0xFF444466)])),
-        child: Center(child: Text('Reel ${i + 1} by @creator\nConnect server for real reels', textAlign: TextAlign.center))),
-      Positioned(right: 24, bottom: 110, child: Column(children: [
-        IconButton(onPressed: () {}, icon: const Icon(Icons.favorite_border)),
-        IconButton(onPressed: () {}, icon: const Icon(Icons.comment)),
-        IconButton(onPressed: () {}, icon: const Icon(Icons.share))])),
-      Positioned(left: 24, bottom: 30, child: ElevatedButton(onPressed: () {}, child: const Text('Follow')))])));
-}
-
-class ChatsScreen extends StatelessWidget {
-  const ChatsScreen({super.key});
-  @override Widget build(BuildContext c) => ListView(children: const [
-    ListTile(leading: CircleAvatar(child: Text('G')), title: Text('GIWU AI'), subtitle: Text('Recent texts with GIWU')),
-    ListTile(leading: CircleAvatar(child: Icon(Icons.person)), title: Text('Friend'), subtitle: Text('Follow in Discover to become friends and chat'))]);
-}
-
-class ProfileScreen extends StatelessWidget {
-  final Tier tier; const ProfileScreen({super.key, required this.tier});
-  @override Widget build(BuildContext c) => Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-    const CircleAvatar(radius: 48, child: Icon(Icons.person, size: 52)), const SizedBox(height: 12),
-    const Text('@you', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-    Text(tierName(tier)), const Text('0 Following    0 Followers    0 Reels'), const SizedBox(height: 12),
-    ElevatedButton(onPressed: () {}, child: const Text('Post Reel')),
-    const SizedBox(height: 12),
-    TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Logout'))]));
-}
-
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
-  @override Widget build(BuildContext c) => StreamBuilder<User?>(
-    stream: FirebaseAuth.instance.authStateChanges(),
-    builder: (c, s) {
-      if (s.connectionState == ConnectionState.waiting) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
-      }
-      return s.hasData ? const MainScreen() : const LoginScreen();
+  @override void initState() {
+    super.initState();
+    // 1. AUTOMATIC MARQUEE - scrolls by itself every 2 seconds
+    marqueeTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!featuresCtrl.hasClients) return;
+      final max = featuresCtrl.position.maxScrollExtent;
+      final next = featuresCtrl.offset + 90;
+      featuresCtrl.animateTo(next >= max ? 0 : next, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
     });
-}
-
-class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
-  @override State<LoginScreen> createState() => _LoginScreenState();
-}
-class _LoginScreenState extends State<LoginScreen> {
-  final phone = TextEditingController(), code = TextEditingController();
-  final email = TextEditingController(), pass = TextEditingController();
-  String country = '+256', msg = '';
-  String? verificationId;
-  bool loading = false, useEmail = true, hidePass = true;
-
-  String fullPhone() {
-    var n = phone.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
-    if (n.startsWith('0')) n = n.substring(1);
-    return '$country$n';
+    // 2. ADS rotate automatically
+    adTimer = Timer.periodic(const Duration(seconds: 4), (_) => setState(() => adIndex = (adIndex + 1) % ads.length));
   }
-  Future<void> saveUser(User u) => FirebaseFirestore.instance
-    .collection('users').doc(u.uid).set({
-      'email': u.email, 'phone': u.phoneNumber, 'countryCode': country,
-      'tier': 'free', 'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  @override void dispose() { marqueeTimer?.cancel(); adTimer?.cancel(); featuresCtrl.dispose(); super.dispose(); }
 
-  String nice(Object e) {
-    final s = e.toString();
-    if (s.contains('invalid-email')) return 'Email is not correct.';
-    if (s.contains('weak-password')) return 'Password needs at least 6 characters.';
-    if (s.contains('email-already-in-use')) return 'Account exists. Tap Login.';
-    if (s.contains('invalid-credential') || s.contains('wrong-password') || s.contains('user-not-found'))
-      return 'Wrong email or password. New user? Tap Create account.';
-    if (s.contains('operation-not-allowed')) return 'This login is not enabled in Firebase.';
-    if (s.contains('invalid-phone-number')) return 'Phone number is not correct.';
-    if (s.contains('too-many-requests')) return 'Too many tries. Wait and try again.';
-    if (s.contains('network')) return 'No internet. Check data and try again.';
-    return 'Failed. Check details and try again.';
+  // 3. MANUAL BUTTON - user taps > to move features manually
+  void moveFeaturesManually() {
+    if (!featuresCtrl.hasClients) return;
+    final max = featuresCtrl.position.maxScrollExtent;
+    final next = featuresCtrl.offset + 180;
+    featuresCtrl.animateTo(next >= max ? 0 : next, duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
   }
 
-  Future<void> emailAuth(bool create) async {
-    if (email.text.trim().isEmpty || pass.text.length < 6) {
-      setState(() => msg = 'Enter email and password of 6+ characters.'); return;
-    }
-    setState(() { loading = true; msg = create ? 'Creating account...' : 'Logging in...'; });
-    try {
-      final r = create
-        ? await FirebaseAuth.instance.createUserWithEmailAndPassword(
-            email: email.text.trim(), password: pass.text)
-        : await FirebaseAuth.instance.signInWithEmailAndPassword(
-            email: email.text.trim(), password: pass.text);
-      if (r.user != null) await saveUser(r.user!);
-    } catch (e) {
-      if (mounted) setState(() { loading = false; msg = nice(e); });
-    }
+  void send() {
+    if (chatCtrl.text.trim().isEmpty) return;
+    setState(() { msgs.add('You: ${chatCtrl.text}'); msgs.add('GIWU: I heard you. Here is a clear, simple answer for: ${chatCtrl.text}'); chatCtrl.clear(); });
   }
-  Future<void> resetPass() async {
-    if (email.text.trim().isEmpty) { setState(() => msg = 'Type your email first.'); return; }
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: email.text.trim());
-      setState(() => msg = 'Password reset email sent. Check inbox/spam.');
-    } catch (e) { setState(() => msg = nice(e)); }
-  }
-  Future<void> sendCode() async {
-    setState(() { loading = true; msg = 'Sending code to ${fullPhone()}...'; });
-    await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: fullPhone(),
-      verificationCompleted: (cred) async {
-        final r = await FirebaseAuth.instance.signInWithCredential(cred);
-        if (r.user != null) await saveUser(r.user!);
-      },
-      verificationFailed: (e) {
-        if (mounted) setState(() { loading = false; msg = nice(e); });
-      },
-      codeSent: (id, token) {
-        if (mounted) setState(() { loading = false; verificationId = id; msg = 'Code sent by SMS'; });
-      },
-      codeAutoRetrievalTimeout: (id) => verificationId = id,
+
+  @override Widget build(BuildContext c) {
+    // WEEKLY: week number since Jan 1
+    final week = DateTime.now().difference(DateTime(DateTime.now().year, 1, 1)).inDays ~/ 7;
+    final w = weekly[week % weekly.length];
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F1FF),
+      body: Stack(children: [
+        SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
+          Row(children: [
+            // BETTER BUTTON - visible, labelled, not invisible
+            ElevatedButton.icon(onPressed: () {}, icon: const Icon(Icons.menu), label: const Text('Menu'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7C4DFF), foregroundColor: Colors.white)),
+            const SizedBox(width: 8),
+            const Text('G', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: Color(0xFF7C4DFF))),
+            const SizedBox(width: 4),
+            const Text('GIWU AI', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            const Spacer(),
+            IconButton(onPressed: () {}, icon: const Icon(Icons.notifications_none)),
+            const CircleAvatar(child: Icon(Icons.person)),
+          ]),
+          const SizedBox(height: 14),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF3B2E6B), borderRadius: BorderRadius.circular(18)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('☀️ Inspiration', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Text(w.$1, style: const TextStyle(color: Colors.white)),
+                Text('- ${w.$2}', style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 10),
+                Text(w.$3, style: const TextStyle(color: Colors.white)),
+                Text('- ${w.$4}', style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 8),
+                Text('Week ${week + 1} • Changes next week', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              ]))),
+            const SizedBox(width: 10),
+            Expanded(child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: const [Text('📢 Sponsored', style: TextStyle(fontWeight: FontWeight.bold)), Spacer(), Text('Ad', style: TextStyle(color: Colors.grey, fontSize: 10))]),
+                const SizedBox(height: 10),
+                Text(ads[adIndex], style: const TextStyle(fontSize: 15)),
+                const SizedBox(height: 10),
+                ElevatedButton(onPressed: () {}, child: const Text('Shop Now / See More')),
+                const SizedBox(height: 6),
+                Text('Ad ${adIndex + 1} of ${ads.length} • Auto changes', style: const TextStyle(color: Colors.grey, fontSize: 11)),
+              ]))),
+          ]),
+          const SizedBox(height: 18),
+          const Text('What do you need today?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+          const Text('Let GIWU help you create, learn and do more.', style: TextStyle(color: Colors.grey)),
+          const SizedBox(height: 12),
+          // FEATURES MARQUEE + MANUAL BUTTON
+          Row(children: [
+            Expanded(child: SizedBox(height: 92, child: ListView.builder(controller: featuresCtrl, scrollDirection: Axis.horizontal, itemCount: features.length, itemBuilder: (_, i) => InkWell(onTap: () {}, child: Container(width: 80, margin: const EdgeInsets.only(right: 10), child: Column(children: [CircleAvatar(radius: 26, backgroundColor: const Color(0xFFFFF0D6), child: Text(features[i].$1, style: const TextStyle(fontSize: 22))), const SizedBox(height: 6), Text(features[i].$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))])))))),
+            // VISIBLE MANUAL BUTTON
+            ElevatedButton(onPressed: moveFeaturesManually, style: ElevatedButton.styleFrom(shape: const CircleBorder(), padding: const EdgeInsets.all(14), backgroundColor: const Color(0xFF7C4DFF), foregroundColor: Colors.white), child: const Icon(Icons.arrow_forward_ios)),
+          ]),
+          const SizedBox(height: 8),
+          const Text('Features scroll automatically. Tap > to move them yourself.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          const SizedBox(height: 14),
+          // MESSAGE GIWU - tapping opens chat, home fades behind
+          InkWell(onTap: () => setState(() => chatOpen = true), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), child: Row(children: const [Icon(Icons.attach_file), SizedBox(width: 8), Expanded(child: Text('Message GIWU', style: TextStyle(color: Colors.grey))), Icon(Icons.mic), SizedBox(width: 8), Icon(Icons.send, color: Color(0xFF7C4DFF))]))),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, children: [ActionChip(label: const Text('✨ Write a song idea'), onPressed: () {}), ActionChip(label: const Text('💡 Plan my trip'), onPressed: () {}), ActionChip(label: const Text('Help me code'), onPressed: () {})]),
+        ])),
+        // CHAT OVERLAY - faded original stuff behind, like your drawing
+        if (chatOpen) Positioned.fill(child: Container(color: Colors.white.withOpacity(0.92), child: SafeArea(child: Column(children: [
+          Row(children: [IconButton(onPressed: () => setState(() => chatOpen = false), icon: const Icon(Icons.arrow_back)), const Text('GIWU AI', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)), const Spacer(), const Text('Chat')]),
+          Expanded(child: ListView(children: msgs.map((m) => Card(child: Padding(padding: const EdgeInsets.all(10), child: Text(m)))).toList())),
+          Row(children: [IconButton(onPressed: () {}, icon: const Icon(Icons.mic)), Expanded(child: TextField(controller: chatCtrl, decoration: const InputDecoration(hintText: 'Message GIWU...'), onSubmitted: (_) => send())), IconButton(onPressed: send, icon: const Icon(Icons.send))]),
+        ]))))),
+      ]),
+      bottomNavigationBar: BottomNavigationBar(type: BottomNavigationBarType.fixed, selectedItemColor: const Color(0xFF7C4DFF), items: const [BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'), BottomNavigationBarItem(icon: Icon(Icons.explore), label: 'Discover'), BottomNavigationBarItem(icon: Icon(Icons.chat_bubble), label: 'Chats'), BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile')]),
     );
-  }
-  Future<void> verifyCode() async {
-    if (verificationId == null) return;
-    setState(() { loading = true; msg = 'Checking code...'; });
-    try {
-      final cred = PhoneAuthProvider.credential(
-        verificationId: verificationId!, smsCode: code.text.trim());
-      final r = await FirebaseAuth.instance.signInWithCredential(cred);
-      if (r.user != null) await saveUser(r.user!);
-    } catch (e) {
-      if (mounted) setState(() { loading = false; msg = 'Wrong code. Try again.'; });
-    }
-  }
-
-  @override Widget build(BuildContext c) => Scaffold(body: SafeArea(
-    child: ListView(padding: const EdgeInsets.all(24), children: [
-      const SizedBox(height: 40),
-      const Text('GIWU AI', textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold)),
-      const Text('Login with email or phone', textAlign: TextAlign.center),
-      const SizedBox(height: 24),
-      SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: true, icon: Icon(Icons.email), label: Text('Email')),
-          ButtonSegment(value: false, icon: Icon(Icons.phone), label: Text('Phone')),
-        ],
-        selected: {useEmail},
-        onSelectionChanged: (s) => setState(() { useEmail = s.first; msg = ''; }),
-      ),
-      const SizedBox(height: 24),
-      if (useEmail) ...[
-        TextField(controller: email, keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Email',
-            hintText: 'you@example.com', border: OutlineInputBorder())),
-        const SizedBox(height: 16),
-        TextField(controller: pass, obscureText: hidePass,
-          decoration: InputDecoration(labelText: 'Password', border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              icon: Icon(hidePass ? Icons.visibility : Icons.visibility_off),
-              onPressed: () => setState(() => hidePass = !hidePass)))),
-        const SizedBox(height: 16),
-        ElevatedButton(onPressed: loading ? null : () => emailAuth(false),
-          child: Text(loading ? 'Please wait...' : 'Login')),
-        const SizedBox(height: 10),
-        OutlinedButton(onPressed: loading ? null : () => emailAuth(true),
-          child: const Text('Create account')),
-        TextButton(onPressed: loading ? null : resetPass,
-          child: const Text('Forgot password?')),
-      ] else ...[
-        Container(decoration: BoxDecoration(border: Border.all(color: Colors.white38),
-            borderRadius: BorderRadius.circular(4)),
-          child: CountryCodePicker(
-            onChanged: (c) => country = c.dialCode ?? '+256',
-            initialSelection: 'UG',
-            favorite: const ['UG','KE','TZ','RW','NG','GH','ZA','GB','US'],
-            alignLeft: true, textStyle: const TextStyle(color: Colors.white),
-            dialogBackgroundColor: const Color(0xFF1A1B33),
-            dialogTextStyle: const TextStyle(color: Colors.white))),
-        const SizedBox(height: 16),
-        TextField(controller: phone, keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: 'Phone number',
-            hintText: '745508038', border: OutlineInputBorder())),
-        const SizedBox(height: 16),
-        ElevatedButton(onPressed: loading ? null : sendCode,
-          child: Text(loading ? 'Please wait...' : 'Send SMS code')),
-        if (verificationId != null) ...[
-          const SizedBox(height: 24),
-          TextField(controller: code, keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'SMS code',
-              border: OutlineInputBorder())),
-          const SizedBox(height: 16),
-          ElevatedButton(onPressed: loading ? null : verifyCode,
-            child: const Text('Verify and enter GIWU')),
-        ],
-      ],
-      const SizedBox(height: 16),
-      Text(msg, textAlign: TextAlign.center),
-    ])));
-}
-
-Future<String> askGiwu(String message) async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null) return 'Please login first.';
-  final token = await user.getIdToken();
-  final client = HttpClient();
-  client.connectionTimeout = const Duration(seconds: 60);
-  try {
-    final req = await client.postUrl(Uri.parse('$serverUrl/chat'));
-    req.headers.contentType = ContentType.json;
-    req.headers.set('Authorization', 'Bearer $token');
-    req.write(jsonEncode({'message': message}));
-    final res = await req.close();
-    final body = await res.transform(utf8.decoder).join();
-    final data = jsonDecode(body);
-    if (res.statusCode == 200) return data['reply'] ?? 'No reply';
-    return data['error'] ?? 'Server error ${res.statusCode}';
-  } catch (e) {
-    return 'Cannot reach GIWU server. It may be waking up, wait 30 seconds and try again.';
-  } finally {
-    client.close();
   }
 }
